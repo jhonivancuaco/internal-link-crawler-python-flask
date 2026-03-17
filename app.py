@@ -647,6 +647,72 @@ def refresh_result_row(
     return row
 
 
+def rebuild_inlinks_for_source_page(
+    crawl_data: dict[str, Any],
+    source_url: str,
+    html: str,
+    final_url: str,
+    ignore_restrictions: bool,
+) -> None:
+    inlinks = crawl_data.setdefault("inlinks", {})
+
+    for target_url, records in list(inlinks.items()):
+        filtered_records = [
+            record
+            for record in records
+            if str(record.get("source_url") or "") != source_url
+        ]
+        if filtered_records:
+            inlinks[target_url] = filtered_records
+        else:
+            inlinks[target_url] = []
+
+    for discovered_link in extract_links(html, final_url, ignore_restrictions):
+        discovered_url = discovered_link["url"]
+        inlinks.setdefault(discovered_url, []).append(
+            {
+                "source_url": source_url,
+                "tag_text": discovered_link["tag_text"],
+            }
+        )
+
+
+def reconcile_inlinks_for_target_url(
+    crawl_data: dict[str, Any], target_url: str
+) -> None:
+    existing_records = crawl_data.get("inlinks", {}).get(target_url, [])
+    source_urls = {
+        str(record.get("source_url") or "")
+        for record in existing_records
+        if str(record.get("source_url") or "").strip()
+    }
+
+    for source_url in source_urls:
+        source_row = next(
+            (row for row in crawl_data.get("results", []) if row.get("url") == source_url),
+            None,
+        )
+        if source_row and source_row.get("link_scope") != "internal":
+            continue
+
+        response, error = fetch_url(source_url)
+        try:
+            if response is None or error:
+                continue
+            if "text/html" not in response.headers.get("Content-Type", "").lower():
+                continue
+            rebuild_inlinks_for_source_page(
+                crawl_data,
+                source_url,
+                response.text,
+                response.url,
+                bool(crawl_data.get("ignore_restrictions")),
+            )
+        finally:
+            if response is not None:
+                response.close()
+
+
 def create_crawl_state(
     start_url: str, ignore_restrictions: bool, max_pages: int
 ) -> dict[str, Any]:
@@ -919,11 +985,43 @@ def api_check_url():
 
     refreshed_row = refresh_result_row(normalized_url, link_scope, existing_row)
 
+    if crawl_data and link_scope == "internal":
+        page_response, page_error = fetch_url(normalized_url)
+        try:
+            if (
+                page_response is not None
+                and not page_error
+                and "text/html" in page_response.headers.get("Content-Type", "").lower()
+            ):
+                rebuild_inlinks_for_source_page(
+                    crawl_data,
+                    normalized_url,
+                    page_response.text,
+                    page_response.url,
+                    bool(crawl_data.get("ignore_restrictions")),
+                )
+        finally:
+            if page_response is not None:
+                page_response.close()
+    elif crawl_data:
+        reconcile_inlinks_for_target_url(crawl_data, normalized_url)
+
+    should_remove_row = False
+    if crawl_data and link_scope == "external":
+        remaining_inlinks = crawl_data.get("inlinks", {}).get(normalized_url, [])
+        should_remove_row = len(remaining_inlinks) == 0
+
     if crawl_data and existing_row:
-        for index, row in enumerate(crawl_data["results"]):
-            if row.get("url") == normalized_url:
-                crawl_data["results"][index] = refreshed_row
-                break
+        if should_remove_row:
+            crawl_data["results"] = [
+                row for row in crawl_data["results"] if row.get("url") != normalized_url
+            ]
+            crawl_data.get("inlinks", {}).pop(normalized_url, None)
+        else:
+            for index, row in enumerate(crawl_data["results"]):
+                if row.get("url") == normalized_url:
+                    crawl_data["results"][index] = refreshed_row
+                    break
         crawl_data["result_count"] = len(crawl_data["results"])
         persisted_in_memory = False
         with CRAWL_LOCK:
@@ -940,7 +1038,7 @@ def api_check_url():
         else:
             persist_crawl_state(crawl_data)
 
-    return jsonify({"row": refreshed_row})
+    return jsonify({"row": None if should_remove_row else refreshed_row, "removed": should_remove_row})
 
 
 @app.get("/api/crawl/<crawl_id>")

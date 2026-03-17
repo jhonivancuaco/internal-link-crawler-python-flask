@@ -1064,6 +1064,12 @@
         renderResults();
       }
 
+      function removeResultRow(url) {
+        crawlResults = crawlResults.filter((row) => row.url !== url);
+        selectedUrls.delete(url);
+        renderResults();
+      }
+
       function renderInlinks(rows, emptyMessage) {
         inlinksTable.clear().rows.add(rows).draw(false);
         if (!rows.length && emptyMessage) {
@@ -1167,7 +1173,16 @@
             statusNode.textContent = data.error || "Failed to recrawl this URL.";
             return;
           }
-          replaceResultRow(data.row);
+          if (data.removed) {
+            removeResultRow(url);
+            await loadSelectedInlinks();
+            statusNode.textContent = `Removed ${url} because it no longer has inlinks.`;
+            return;
+          }
+          if (data.row) {
+            replaceResultRow(data.row);
+          }
+          await loadSelectedInlinks();
           statusNode.textContent = `Rechecked ${url}.`;
         } catch (error) {
           statusNode.textContent = "Failed to recrawl this URL.";
