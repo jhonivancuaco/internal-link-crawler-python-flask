@@ -1,0 +1,1569 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Internal Link Crawler</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.8/css/jquery.dataTables.min.css">
+    <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.2/css/buttons.dataTables.min.css">
+    <link rel="stylesheet" href="https://cdn.datatables.net/searchbuilder/1.6.0/css/searchBuilder.dataTables.min.css">
+    <style>
+      :root {
+        --bg: #f5f6fb;
+        --bg-accent: #eef3ff;
+        --panel: #ffffff;
+        --panel-muted: #f8faff;
+        --line: #dbe3f2;
+        --line-strong: #c7d3eb;
+        --text: #202634;
+        --muted: #6c778c;
+        --blue: #2b63f3;
+        --blue-dark: #1e4fd0;
+        --green: #17b26a;
+        --green-bg: #eafbf1;
+        --amber: #f59e0b;
+        --amber-bg: #fff5da;
+        --red: #ef4444;
+        --red-bg: #fff0f0;
+        --violet: #7c3aed;
+        --violet-bg: #f4efff;
+        --shadow: 0 14px 36px rgba(30, 54, 112, 0.08);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: "IBM Plex Sans", sans-serif;
+        color: var(--text);
+        background:
+          radial-gradient(circle at top right, rgba(43, 99, 243, 0.08), transparent 28%),
+          linear-gradient(180deg, #f9fbff 0%, var(--bg) 100%);
+      }
+
+      .page {
+        max-width: 1360px;
+        margin: 0 auto;
+        padding: 32px 20px 40px;
+      }
+
+      .hero {
+        margin-bottom: 18px;
+      }
+
+      .hero h1 {
+        margin: 0 0 6px;
+        font-family: "Newsreader", serif;
+        font-size: clamp(1.8rem, 3vw, 2.3rem);
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+
+      .hero p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.95rem;
+      }
+
+      .panel {
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(248, 250, 255, 0.98));
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        box-shadow: var(--shadow);
+      }
+
+      .crawl-panel {
+        padding: 14px;
+      }
+
+      .crawl-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.2fr) minmax(300px, 0.8fr);
+        gap: 12px;
+        align-items: start;
+      }
+
+      .crawl-controls {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        gap: 10px;
+        align-items: center;
+      }
+
+      .toolbar-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        justify-content: space-between;
+        margin-top: 10px;
+      }
+
+      .toolbar-left,
+      .toolbar-right {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .progress-card {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--panel);
+        padding: 12px 14px;
+        min-height: 86px;
+      }
+
+      .progress-head,
+      .selection-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .progress-label {
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--muted);
+      }
+
+      .progress-pages {
+        font-size: 0.8rem;
+        color: var(--text);
+      }
+
+      .progress-track {
+        height: 8px;
+        margin-top: 8px;
+        background: #e9eefc;
+        border-radius: 999px;
+        overflow: hidden;
+      }
+
+      .progress-fill {
+        width: 0%;
+        height: 100%;
+        background: linear-gradient(90deg, var(--blue), #4f7dff);
+        border-radius: inherit;
+        transition: width 0.25s ease;
+      }
+
+      .progress-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 8px;
+        gap: 12px;
+      }
+
+      .progress-text,
+      .progress-state {
+        font-size: 0.76rem;
+      }
+
+      .progress-text {
+        color: var(--muted);
+      }
+
+      .progress-state {
+        color: var(--green);
+        font-weight: 600;
+      }
+
+      input[type="url"],
+      input[type="number"],
+      .search-input {
+        width: 100%;
+        height: 34px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fff;
+        padding: 0 12px;
+        font: inherit;
+        color: var(--text);
+      }
+
+      .search-input-wrap {
+        position: relative;
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+
+      .search-input-wrap::before {
+        content: "Q";
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #9aa5bd;
+        font-size: 0.78rem;
+        pointer-events: none;
+      }
+
+      .search-input {
+        padding-left: 30px;
+      }
+
+      button,
+      .dt-button {
+        border-radius: 8px !important;
+        border: 1px solid var(--line) !important;
+        background: #fff !important;
+        color: var(--text) !important;
+        height: 34px;
+        padding: 0 12px !important;
+        font: inherit !important;
+        font-size: 0.82rem !important;
+        font-weight: 600 !important;
+        box-shadow: none !important;
+        cursor: pointer;
+      }
+
+      button.primary {
+        background: var(--blue) !important;
+        color: #fff !important;
+        border-color: var(--blue) !important;
+      }
+
+      button.primary:hover {
+        background: var(--blue-dark) !important;
+        border-color: var(--blue-dark) !important;
+      }
+
+      button:disabled {
+        opacity: 0.65;
+        cursor: not-allowed;
+      }
+
+      .checkbox-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--text);
+        font-size: 0.78rem;
+      }
+
+      .mini-actions button {
+        background: transparent !important;
+      }
+
+      .mini-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .status-line {
+        min-height: 18px;
+        margin-top: 10px;
+        color: var(--muted);
+        font-size: 0.8rem;
+      }
+
+      .section {
+        margin-top: 16px;
+        padding: 12px;
+      }
+
+      .section-tools {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 10px;
+        flex-wrap: wrap;
+      }
+
+      .results-meta {
+        font-size: 0.74rem;
+        color: var(--muted);
+      }
+
+      .table-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 8px;
+        flex-wrap: wrap;
+      }
+
+      .selection-bar {
+        margin: 8px 0 10px;
+        padding: 8px 12px;
+        border: 1px solid #cfe0ff;
+        border-radius: 10px;
+        background: #f3f7ff;
+        font-size: 0.76rem;
+        color: var(--blue);
+      }
+
+      .selection-bar[hidden] {
+        display: none;
+      }
+
+      .search-builder-box {
+        margin-bottom: 10px;
+        padding: 10px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #fbfcff;
+      }
+
+      .table-wrap {
+        overflow-x: auto;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fff;
+      }
+
+      table.dataTable {
+        width: 100% !important;
+        margin: 0 !important;
+        border-collapse: separate !important;
+        border-spacing: 0;
+        font-size: 0.74rem;
+      }
+
+      table.dataTable thead th {
+        background: #fbfcff;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        font-size: 0.62rem;
+        font-weight: 700;
+        border-bottom: 1px solid var(--line) !important;
+        white-space: nowrap;
+      }
+
+      table.dataTable thead th,
+      table.dataTable tbody td {
+        padding: 10px 10px;
+        border-right: none !important;
+        border-left: none !important;
+      }
+
+      table.dataTable tbody td {
+        border-top: 1px solid #edf1f9 !important;
+        vertical-align: top;
+        color: var(--text);
+        white-space: normal;
+        word-break: break-word;
+      }
+
+      table.dataTable tbody tr.selected-row,
+      table.dataTable tbody tr:hover {
+        background: #f7faff !important;
+      }
+
+      table.dataTable.no-footer {
+        border-bottom: none !important;
+      }
+
+      .dataTables_wrapper .dataTables_info,
+      .dataTables_wrapper .dataTables_paginate {
+        padding-top: 10px;
+        font-size: 0.76rem;
+        color: var(--muted) !important;
+      }
+
+      .dataTables_wrapper .dataTables_paginate .paginate_button {
+        border-radius: 8px !important;
+      }
+
+      .dataTables_wrapper .dataTables_paginate .paginate_button.current,
+      .dataTables_wrapper .dataTables_paginate .paginate_button.current:hover {
+        border: 1px solid var(--line) !important;
+        background: #eef4ff !important;
+        color: var(--blue) !important;
+      }
+
+      .dataTables_wrapper .dataTables_paginate .paginate_button:hover {
+        border: 1px solid transparent !important;
+        background: transparent !important;
+        color: var(--text) !important;
+      }
+
+      .dataTables_length,
+      .dataTables_filter {
+        display: none;
+      }
+
+      .dt-buttons {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+      }
+
+      .table-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .page-length {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--muted);
+        font-size: 0.76rem;
+      }
+
+      .page-length select {
+        width: auto;
+        height: 34px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fff;
+        padding: 0 10px;
+        font: inherit;
+      }
+
+      .dt-buttons .dt-button {
+        min-width: 72px;
+      }
+
+      .link-cell a,
+      .redirect-link a {
+        color: var(--blue);
+        text-decoration: none;
+      }
+
+      .link-cell a:hover,
+      .redirect-link a:hover {
+        text-decoration: underline;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 36px;
+        padding: 1px 7px;
+        border-radius: 999px;
+        font-size: 0.64rem;
+        font-weight: 700;
+        line-height: 1.5;
+        border: 1px solid transparent;
+      }
+
+      .badge-blue {
+        color: var(--blue);
+        background: #edf3ff;
+      }
+
+      .badge-violet {
+        color: var(--violet);
+        background: var(--violet-bg);
+      }
+
+      .badge-gray {
+        color: #667085;
+        background: #f2f4f7;
+      }
+
+      .badge-green {
+        color: #067647;
+        background: var(--green-bg);
+      }
+
+      .badge-amber {
+        color: #b54708;
+        background: var(--amber-bg);
+      }
+
+      .badge-red {
+        color: #b42318;
+        background: var(--red-bg);
+      }
+
+      .badge-empty {
+        color: #98a2b3;
+        background: #f8fafc;
+      }
+
+      .row-action {
+        background: transparent !important;
+        border: none !important;
+        padding: 0 !important;
+        height: auto;
+        color: var(--muted) !important;
+      }
+
+      .row-action:hover {
+        color: var(--blue) !important;
+      }
+
+      .section-title {
+        margin: 0 0 8px;
+        font-size: 0.88rem;
+        font-weight: 600;
+      }
+
+      .inline-note {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.76rem;
+      }
+
+      .muted-link {
+        color: var(--blue);
+        background: transparent;
+        border: none;
+        padding: 0;
+        height: auto;
+      }
+
+      @media (max-width: 1040px) {
+        .crawl-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 720px) {
+        .page {
+          padding: 20px 12px 28px;
+        }
+
+        .crawl-controls {
+          grid-template-columns: 1fr;
+        }
+
+        .toolbar-row,
+        .table-header,
+        .section-tools {
+          align-items: stretch;
+        }
+
+        .toolbar-left,
+        .toolbar-right {
+          width: 100%;
+        }
+
+        .toolbar-right {
+          justify-content: space-between;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <section class="hero">
+        <h1>Internal Link Crawler</h1>
+        <p>Professional SEO analysis and link inspection tool</p>
+      </section>
+
+      <section class="panel crawl-panel">
+        <div class="crawl-grid">
+          <div>
+            <div class="crawl-controls">
+              <input id="urlInput" type="url" placeholder="https://www.example-ecommerce.com" inputmode="url" value="{{ initial_url }}">
+              <button id="crawlButton" type="button" class="primary">Crawl</button>
+              <button id="stopButton" type="button">Stop</button>
+            </div>
+            <div class="toolbar-row">
+              <div class="toolbar-left">
+                <label class="checkbox-label">
+                  <span>Max pages:</span>
+                  <input id="maxPagesInput" type="number" min="1" max="999999999999" step="1" value="10000" style="width:92px">
+                </label>
+                <label class="checkbox-label">
+                  <input id="ignoreRestrictions" type="checkbox">
+                  <span>Ignore robots.txt &amp; nofollow</span>
+                </label>
+              </div>
+              <div class="toolbar-right mini-actions">
+                <button id="refreshButton" type="button">Refresh</button>
+                <button id="clearDataButton" type="button">Clear</button>
+              </div>
+            </div>
+            <div id="status" class="status-line"></div>
+          </div>
+
+          <div class="progress-card" aria-live="polite">
+            <div class="progress-head">
+              <span class="progress-label">Crawl Progress</span>
+              <span id="crawlProgressPages" class="progress-pages">0 pages</span>
+            </div>
+            <div class="progress-track">
+              <div id="crawlProgressFill" class="progress-fill"></div>
+            </div>
+            <div class="progress-meta">
+              <span id="crawlProgressText" class="progress-text">Waiting to start</span>
+              <span id="crawlProgressState" class="progress-state">Idle</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel section">
+        <div class="section-tools">
+          <div class="search-input-wrap">
+            <input id="tableSearchInput" class="search-input" type="search" placeholder="Search URLs...">
+          </div>
+          <div class="table-actions">
+            <label class="page-length">
+              <span>Rows</span>
+              <select id="resultsPageLength">
+                <option value="15" selected>15</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+              </select>
+            </label>
+            <div id="resultsExportButtons"></div>
+          </div>
+        </div>
+
+        <div id="resultsSearchBuilder" class="search-builder-box"></div>
+
+        <div class="table-header">
+          <div></div>
+          <div id="resultsMeta" class="results-meta">0 results</div>
+        </div>
+
+        <div id="selectionBar" class="selection-bar" hidden>
+          <span id="selectionCount">0 URLs selected</span>
+          <button id="clearSelectionButton" type="button" class="muted-link">Clear selection</button>
+        </div>
+
+        <div class="table-wrap">
+          <table id="resultsTable">
+            <thead>
+              <tr>
+                <th style="width: 34px;"></th>
+                <th style="width: 54px;">ID</th>
+                <th>URL</th>
+                <th>Scope</th>
+                <th>Type</th>
+                <th>HTTP Status</th>
+                <th>Redirected</th>
+                <th>Redirect Status</th>
+                <th>Redirect HTTP</th>
+                <th>Redirect URL</th>
+                <th style="width: 70px;">Action</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel section">
+        <div class="table-header">
+          <div>
+            <h2 class="section-title">Inbound Links</h2>
+            <p id="inlinksTitle" class="inline-note">Check rows in the URLs table to load inlinks.</p>
+          </div>
+          <div class="table-actions">
+            <label class="page-length">
+              <span>Rows</span>
+              <select id="inlinksPageLength">
+                <option value="15" selected>15</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+              </select>
+            </label>
+            <div id="inlinksExportButtons"></div>
+          </div>
+        </div>
+        <div id="inlinksSearchBuilder" class="search-builder-box"></div>
+        <div class="table-wrap">
+          <table id="inlinksTable">
+            <thead>
+              <tr>
+                <th style="width: 54px;">ID</th>
+                <th>Selected URL</th>
+                <th>Inlink URL</th>
+                <th>HTML Tag Text</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.2/js/dataTables.buttons.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.html5.min.js"></script>
+    <script src="https://cdn.datatables.net/searchbuilder/1.6.0/js/dataTables.searchBuilder.min.js"></script>
+    <script>
+      const initialUrl = {{ initial_url|tojson }};
+      const urlInput = document.getElementById("urlInput");
+      const maxPagesInput = document.getElementById("maxPagesInput");
+      const crawlButton = document.getElementById("crawlButton");
+      const stopButton = document.getElementById("stopButton");
+      const refreshButton = document.getElementById("refreshButton");
+      const clearDataButton = document.getElementById("clearDataButton");
+      const ignoreRestrictions = document.getElementById("ignoreRestrictions");
+      const statusNode = document.getElementById("status");
+      const inlinksTitle = document.getElementById("inlinksTitle");
+      const crawlProgressFill = document.getElementById("crawlProgressFill");
+      const crawlProgressPages = document.getElementById("crawlProgressPages");
+      const crawlProgressText = document.getElementById("crawlProgressText");
+      const crawlProgressState = document.getElementById("crawlProgressState");
+      const tableSearchInput = document.getElementById("tableSearchInput");
+      const resultsPageLength = document.getElementById("resultsPageLength");
+      const inlinksPageLength = document.getElementById("inlinksPageLength");
+      const resultsMeta = document.getElementById("resultsMeta");
+      const selectionBar = document.getElementById("selectionBar");
+      const selectionCount = document.getElementById("selectionCount");
+      const clearSelectionButton = document.getElementById("clearSelectionButton");
+
+      let crawlResults = [];
+      let activeCrawlId = "";
+      let pollTimer = null;
+      let resultsTable;
+      let inlinksTable;
+      const selectedUrls = new Set();
+
+      function escapeHtml(value) {
+        return String(value ?? "")
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#39;");
+      }
+
+      function getPlainTextFromHtml(value) {
+        const container = document.createElement("div");
+        container.innerHTML = String(value ?? "");
+        return (container.textContent || container.innerText || "").trim();
+      }
+
+      function createExportButtons(title, columns) {
+        return [
+          {
+            extend: "csvHtml5",
+            text: "CSV",
+            title,
+            exportOptions: {
+              columns,
+              modifier: { search: "applied", order: "applied", page: "all" },
+              format: {
+                body(data) {
+                  return getPlainTextFromHtml(data);
+                },
+              },
+            },
+          },
+          {
+            extend: "excelHtml5",
+            text: "Excel",
+            title,
+            exportOptions: {
+              columns,
+              modifier: { search: "applied", order: "applied", page: "all" },
+              format: {
+                body(data) {
+                  return getPlainTextFromHtml(data);
+                },
+              },
+            },
+          },
+        ];
+      }
+
+      function badgeClassForValue(value, type = "") {
+        const normalized = String(value ?? "").toLowerCase();
+        if (!normalized || normalized === "no") return type === "redirect" ? "badge-gray" : "badge-empty";
+        if (normalized === "internal") return "badge-blue";
+        if (normalized === "external") return "badge-violet";
+        if (["html", "css", "js", "json", "xml", "media", "other", "embed"].includes(normalized)) return "badge-gray";
+        if (normalized === "yes") return "badge-amber";
+        if (normalized === "error") return "badge-red";
+        const numeric = Number.parseInt(normalized, 10);
+        if (Number.isFinite(numeric)) {
+          if (numeric >= 200 && numeric < 300) return "badge-green";
+          if (numeric >= 300 && numeric < 400) return "badge-amber";
+          if (numeric >= 400) return "badge-red";
+        }
+        return "badge-gray";
+      }
+
+      function renderBadge(value, options = {}) {
+        const display = value === "" || value == null ? (options.emptyLabel || "—") : value;
+        return `<span class="badge ${badgeClassForValue(value, options.type)}">${escapeHtml(display)}</span>`;
+      }
+
+      function updateResultsMeta() {
+        const visibleCount = resultsTable ? resultsTable.rows({ filter: "applied" }).count() : 0;
+        resultsMeta.textContent = `${visibleCount} results`;
+      }
+
+      function updateSelectionBar() {
+        const count = selectedUrls.size;
+        selectionBar.hidden = count === 0;
+        selectionCount.textContent = `${count} URL${count === 1 ? "" : "s"} selected`;
+      }
+
+      function getCrawledLinkCount(data) {
+        const rows = Array.isArray(data?.results) ? data.results : crawlResults;
+        const status = String(data?.status || "").toLowerCase();
+        if (["completed", "stopped", "failed"].includes(status)) {
+          return rows.length;
+        }
+        return rows.filter((row) => {
+          const status = String(row?.http_status ?? "").trim().toLowerCase();
+          return status !== "";
+        }).length;
+      }
+
+      function setRunningState(isRunning) {
+        crawlButton.disabled = isRunning;
+        stopButton.disabled = !isRunning;
+        clearDataButton.disabled = isRunning;
+        refreshButton.disabled = false;
+        crawlProgressState.textContent = isRunning ? "Running" : activeCrawlId ? "Completed" : "Idle";
+        crawlProgressState.style.color = isRunning ? "var(--blue)" : "var(--green)";
+      }
+
+      function updateProgress(data, fallbackMessage = "") {
+        const crawledCount = getCrawledLinkCount(data);
+        const totalFoundLinks = Array.isArray(data?.results) ? data.results.length : crawlResults.length;
+        const denominator = Math.max(totalFoundLinks, 1);
+        const percent = totalFoundLinks > 0 ? Math.min((crawledCount / denominator) * 100, 100) : 0;
+
+        crawlProgressFill.style.width = `${Math.max(percent, crawledCount > 0 ? 1 : 0)}%`;
+        crawlProgressPages.textContent = `${crawledCount}/${totalFoundLinks} links`;
+        crawlProgressText.textContent =
+          fallbackMessage || `${crawledCount} crawled, ${totalFoundLinks} discovered`;
+      }
+
+      function runningStatusMessage(data) {
+        const crawledCount = getCrawledLinkCount(data);
+        const totalFoundLinks = Array.isArray(data?.results) ? data.results.length : 0;
+        if (crawledCount === 0 && totalFoundLinks === 0) {
+          return "Crawling... fetching the first page.";
+        }
+        return `Crawling... ${crawledCount} crawled, ${totalFoundLinks} discovered.`;
+      }
+
+      function initializeTables() {
+        resultsTable = $("#resultsTable").DataTable({
+          data: [],
+          autoWidth: false,
+          scrollX: true,
+          dom: "QBrtip",
+          buttons: createExportButtons("internal-link-crawler-urls", [1, 2, 3, 4, 5, 6, 7, 8, 9]),
+          searchBuilder: {
+            columns: [3, 4, 5, 6, 7, 8],
+          },
+          pageLength: 15,
+          lengthMenu: [15, 25, 50, 100],
+          order: [[1, "asc"]],
+          columns: [
+            { data: null },
+            { data: "id" },
+            { data: "url" },
+            { data: "link_scope" },
+            { data: "type" },
+            { data: "http_status" },
+            { data: "redirected" },
+            { data: "redirect_status" },
+            { data: "redirect_http_status" },
+            { data: "redirect_url" },
+            { data: null },
+          ],
+          columnDefs: [
+            {
+              targets: 0,
+              orderable: false,
+              searchable: false,
+              render(data, type, row) {
+                const checked = selectedUrls.has(row.url) ? "checked" : "";
+                return `<input type="checkbox" class="row-select" data-url="${escapeHtml(row.url)}" ${checked}>`;
+              },
+            },
+            {
+              targets: 2,
+              className: "link-cell",
+              render(data) {
+                const safeUrl = escapeHtml(data);
+                return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${safeUrl}</a>`;
+              },
+            },
+            {
+              targets: 3,
+              render(data) {
+                return renderBadge(String(data || "").toLowerCase());
+              },
+            },
+            {
+              targets: 4,
+              render(data) {
+                return renderBadge(String(data || "").toUpperCase());
+              },
+            },
+            {
+              targets: [5, 7, 8],
+              render(data) {
+                return renderBadge(data);
+              },
+            },
+            {
+              targets: 6,
+              render(data) {
+                return renderBadge(String(data || "").toUpperCase(), { type: "redirect" });
+              },
+            },
+            {
+              targets: 9,
+              className: "redirect-link",
+              render(data) {
+                if (!data) {
+                  return "—";
+                }
+                const safeUrl = escapeHtml(data);
+                return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${safeUrl}</a>`;
+              },
+            },
+            {
+              targets: 10,
+              orderable: false,
+              searchable: false,
+              render(data, type, row) {
+                return `<button type="button" class="row-action recrawl-button" data-url="${escapeHtml(row.url)}" title="Refresh URL">↻</button>`;
+              },
+            },
+          ],
+          language: {
+            emptyTable: "No URLs found for this crawl.",
+          },
+          drawCallback() {
+            highlightActiveRows();
+            updateResultsMeta();
+          },
+          initComplete() {
+            this.api().buttons().container().appendTo("#resultsExportButtons");
+            $("#resultsTable_wrapper .dtsb-searchBuilder").appendTo("#resultsSearchBuilder");
+            updateResultsMeta();
+          },
+        });
+
+        inlinksTable = $("#inlinksTable").DataTable({
+          data: [],
+          autoWidth: false,
+          scrollX: true,
+          dom: "QBrtip",
+          buttons: createExportButtons("internal-link-crawler-inlinks", [0, 1, 2, 3]),
+          searchBuilder: {
+            columns: [1, 2, 3],
+          },
+          pageLength: 15,
+          lengthMenu: [15, 25, 50, 100],
+          order: [[0, "asc"]],
+          columns: [
+            { data: "id" },
+            { data: "selected_url" },
+            { data: "inlink_url" },
+            { data: "html_tag_text" },
+          ],
+          columnDefs: [
+            {
+              targets: [1, 2],
+              className: "link-cell",
+              render(data) {
+                const safeUrl = escapeHtml(data);
+                return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${safeUrl}</a>`;
+              },
+            },
+            {
+              targets: 3,
+              render(data) {
+                return escapeHtml(data);
+              },
+            },
+          ],
+          language: {
+            emptyTable: "Check rows in the URLs table to load inlinks.",
+          },
+          initComplete() {
+            this.api().buttons().container().appendTo("#inlinksExportButtons");
+            $("#inlinksTable_wrapper .dtsb-searchBuilder").appendTo("#inlinksSearchBuilder");
+          },
+        });
+
+        $("#resultsTable tbody").on("change", ".row-select", function () {
+          const rowData = resultsTable.row($(this).closest("tr")).data();
+          if (!rowData) {
+            return;
+          }
+          if (this.checked) {
+            selectedUrls.add(rowData.url);
+          } else {
+            selectedUrls.delete(rowData.url);
+          }
+          highlightActiveRows();
+          updateSelectionBar();
+          loadSelectedInlinks();
+        });
+
+        $("#resultsTable tbody").on("click", ".recrawl-button", async function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          const button = this;
+          const rowData = resultsTable.row($(button).closest("tr")).data();
+          if (!rowData) {
+            return;
+          }
+          button.disabled = true;
+          const originalText = button.textContent;
+          button.textContent = "…";
+          try {
+            await recrawlSpecificUrl(rowData.url, rowData.link_scope);
+          } finally {
+            button.disabled = false;
+            button.textContent = originalText;
+          }
+        });
+      }
+
+      function highlightActiveRows() {
+        if (!resultsTable) {
+          return;
+        }
+        $("#resultsTable tbody tr").removeClass("selected-row");
+        $("#resultsTable tbody tr").each(function () {
+          if (!resultsTable) {
+            return;
+          }
+          const rowData = resultsTable.row(this).data();
+          if (rowData && selectedUrls.has(rowData.url)) {
+            $(this).addClass("selected-row");
+          }
+        });
+      }
+
+      function renderResults() {
+        resultsTable.clear().rows.add(crawlResults).draw(false);
+        highlightActiveRows();
+        updateSelectionBar();
+      }
+
+      function replaceResultRow(updatedRow) {
+        const rowIndex = crawlResults.findIndex((row) => row.url === updatedRow.url);
+        if (rowIndex >= 0) {
+          crawlResults[rowIndex] = { ...crawlResults[rowIndex], ...updatedRow };
+        } else {
+          crawlResults.push(updatedRow);
+        }
+        renderResults();
+      }
+
+      function renderInlinks(rows, emptyMessage) {
+        inlinksTable.clear().rows.add(rows).draw(false);
+        if (!rows.length && emptyMessage) {
+          $("#inlinksTable tbody").html(`<tr><td colspan="4">${escapeHtml(emptyMessage)}</td></tr>`);
+        }
+      }
+
+      function normalizeInputUrl(value) {
+        const trimmed = value.trim();
+        if (!trimmed) {
+          return { error: "Enter a URL first." };
+        }
+        const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+        try {
+          const parsed = new URL(withScheme);
+          if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname) {
+            return { error: "Enter a valid http or https URL." };
+          }
+          return { value: parsed.toString() };
+        } catch (error) {
+          return { error: "Enter a valid website URL." };
+        }
+      }
+
+      function normalizeMaxPages(value) {
+        const raw = String(value ?? "").trim();
+        if (!raw) {
+          return { value: 10000 };
+        }
+        const parsed = Number.parseInt(raw, 10);
+        if (!Number.isFinite(parsed) || Number.isNaN(parsed)) {
+          return { error: "Max page limit must be a number." };
+        }
+        if (parsed < 1) {
+          return { error: "Max page limit must be at least 1." };
+        }
+        if (parsed > 999999999999) {
+          return { error: "Max page limit cannot exceed 999999999999." };
+        }
+        return { value: parsed };
+      }
+
+      async function fetchInlinksForUrl(url) {
+        const response = await fetch(`/api/inlinks?crawl_id=${encodeURIComponent(activeCrawlId)}&url=${encodeURIComponent(url)}`);
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || `Failed to load inlinks for ${url}.`);
+        }
+        return data.rows || [];
+      }
+
+      async function loadSelectedInlinks() {
+        const urls = Array.from(selectedUrls);
+        if (!urls.length) {
+          inlinksTitle.textContent = "Check rows in the URLs table to load inlinks.";
+          renderInlinks([], "Check rows in the URLs table to load inlinks.");
+          return;
+        }
+
+        inlinksTitle.textContent = `Loading inbound links for ${urls.length} selected URL(s)`;
+        renderInlinks([], "Loading...");
+
+        try {
+          const rowsByUrl = await Promise.all(urls.map((url) => fetchInlinksForUrl(url)));
+          const mergedRows = rowsByUrl.flatMap((rows, urlIndex) =>
+            rows.map((row) => ({
+              selected_url: urls[urlIndex],
+              inlink_url: row.inlink_url,
+              html_tag_text: row.html_tag_text,
+            }))
+          ).map((row, index) => ({
+            id: index + 1,
+            selected_url: row.selected_url,
+            inlink_url: row.inlink_url,
+            html_tag_text: row.html_tag_text,
+          }));
+
+          inlinksTitle.textContent = `Inbound links for ${urls.length} selected URL(s)`;
+          if (!mergedRows.length) {
+            renderInlinks([], "No inlinks found for the selected URLs.");
+            return;
+          }
+          renderInlinks(mergedRows, "");
+        } catch (error) {
+          inlinksTitle.textContent = "Inbound links";
+          renderInlinks([], error.message || "Failed to load inlinks.");
+        }
+      }
+
+      async function recrawlSpecificUrl(url, linkScope) {
+        statusNode.textContent = `Rechecking ${url}...`;
+        try {
+          const response = await fetch("/api/check-url", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+            body: JSON.stringify({ crawl_id: activeCrawlId, url, link_scope: linkScope }),
+          });
+          const data = await response.json();
+          if (!response.ok) {
+            statusNode.textContent = data.error || "Failed to recrawl this URL.";
+            return;
+          }
+          replaceResultRow(data.row);
+          statusNode.textContent = `Rechecked ${url}.`;
+        } catch (error) {
+          statusNode.textContent = "Failed to recrawl this URL.";
+        }
+      }
+
+      async function loadLatestCrawl() {
+        statusNode.textContent = "Loading latest crawl results...";
+        try {
+          const response = await fetch("/api/crawl-latest", { cache: "no-store" });
+          const data = await response.json();
+          if (!response.ok) {
+            statusNode.textContent = data.error || "No crawl data available yet.";
+            return;
+          }
+          applyLoadedCrawl(data, "latest");
+        } catch (error) {
+          statusNode.textContent = "Failed to load the latest crawl.";
+        }
+      }
+
+      function applyLoadedCrawl(data, sourceLabel = "saved") {
+        if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+        }
+
+        activeCrawlId = data.id || "";
+        crawlResults = data.results || [];
+        urlInput.value = data.start_url || urlInput.value;
+        ignoreRestrictions.checked = Boolean(data.ignore_restrictions);
+        maxPagesInput.value = data.max_pages || maxPagesInput.value;
+        selectedUrls.clear();
+        updateSelectionBar();
+
+        if (data.start_url) {
+          window.history.replaceState({}, "", `/?url=${encodeURIComponent(data.start_url)}`);
+        }
+
+        tableSearchInput.value = "";
+        resultsTable.search("");
+        if (resultsTable.searchBuilder && typeof resultsTable.searchBuilder.rebuild === "function") {
+          resultsTable.searchBuilder.rebuild([]);
+        }
+        if (inlinksTable.searchBuilder && typeof inlinksTable.searchBuilder.rebuild === "function") {
+          inlinksTable.searchBuilder.rebuild([]);
+        }
+
+        renderResults();
+        renderInlinks([], "Check rows in the URLs table to load inlinks.");
+        inlinksTitle.textContent = "Check rows in the URLs table to load inlinks.";
+
+        if (data.status === "completed") {
+          statusNode.textContent = data.error
+            ? data.error
+            : `Loaded ${sourceLabel} crawl. ${crawlResults.length} total links found, ${data.visited_count} internal URLs scanned.`;
+          setRunningState(false);
+          updateProgress(data, `${getCrawledLinkCount(data)} crawled, ${crawlResults.length} discovered`);
+        } else if (data.status === "stopped") {
+          statusNode.textContent = `Loaded stopped crawl. ${crawlResults.length} total links found, ${data.visited_count} internal URLs scanned.`;
+          setRunningState(false);
+          crawlProgressState.textContent = "Stopped";
+          crawlProgressState.style.color = "var(--amber)";
+          updateProgress(data, `${getCrawledLinkCount(data)} crawled before stop`);
+        } else if (data.status === "failed") {
+          statusNode.textContent = data.error || "Crawl failed.";
+          setRunningState(false);
+          crawlProgressState.textContent = "Failed";
+          crawlProgressState.style.color = "var(--red)";
+          updateProgress(data, "Crawl failed");
+        } else {
+          statusNode.textContent = runningStatusMessage(data);
+          setRunningState(true);
+          updateProgress(
+            data,
+            getCrawledLinkCount(data) === 0 && crawlResults.length === 0
+              ? "Fetching the first page"
+              : `${getCrawledLinkCount(data)} crawled, ${crawlResults.length} discovered`
+          );
+          pollTimer = setInterval(pollCrawlStatus, 1000);
+        }
+      }
+
+      async function loadCrawlForUrl(url) {
+        const normalized = normalizeInputUrl(url);
+        if (normalized.error) {
+          statusNode.textContent = normalized.error;
+          return;
+        }
+
+        urlInput.value = normalized.value;
+        statusNode.textContent = "Loading crawl results for URL...";
+
+        try {
+          const response = await fetch(`/api/crawl-by-url?url=${encodeURIComponent(normalized.value)}`, { cache: "no-store" });
+          const data = await response.json();
+
+          if (!response.ok) {
+            activeCrawlId = "";
+            crawlResults = [];
+            selectedUrls.clear();
+            renderResults();
+            renderInlinks([], "Check rows in the URLs table to load inlinks.");
+            inlinksTitle.textContent = "Check rows in the URLs table to load inlinks.";
+            statusNode.textContent = "No saved crawl found for this URL yet.";
+            crawlProgressPages.textContent = "0 pages";
+            crawlProgressFill.style.width = "0%";
+            crawlProgressText.textContent = "Waiting to start";
+            crawlProgressState.textContent = "Idle";
+            crawlProgressState.style.color = "var(--green)";
+            setRunningState(false);
+            return;
+          }
+          applyLoadedCrawl(data, "saved");
+        } catch (error) {
+          statusNode.textContent = "Failed to load crawl data for this URL.";
+        }
+      }
+
+      async function pollCrawlStatus() {
+        if (!activeCrawlId) {
+          return;
+        }
+
+        try {
+          const response = await fetch(`/api/crawl/${encodeURIComponent(activeCrawlId)}`, { cache: "no-store" });
+          const data = await response.json();
+          if (!response.ok) {
+            statusNode.textContent = data.error || "Crawl failed.";
+            clearInterval(pollTimer);
+            pollTimer = null;
+            setRunningState(false);
+            return;
+          }
+
+          crawlResults = data.results || [];
+          renderResults();
+
+          if (selectedUrls.size) {
+            loadSelectedInlinks();
+          }
+
+          if (data.status === "completed") {
+            statusNode.textContent = data.error
+              ? data.error
+              : `Crawl completed. ${crawlResults.length} total links found, ${data.visited_count} internal URLs scanned.`;
+            clearInterval(pollTimer);
+            pollTimer = null;
+            setRunningState(false);
+            crawlProgressState.textContent = "Completed";
+            crawlProgressState.style.color = "var(--green)";
+            updateProgress(data, `${getCrawledLinkCount(data)} crawled, ${crawlResults.length} discovered`);
+          } else if (data.status === "stopped") {
+            statusNode.textContent = `Crawl stopped. ${crawlResults.length} total links found, ${data.visited_count} internal URLs scanned.`;
+            clearInterval(pollTimer);
+            pollTimer = null;
+            setRunningState(false);
+            crawlProgressState.textContent = "Stopped";
+            crawlProgressState.style.color = "var(--amber)";
+            updateProgress(data, `${getCrawledLinkCount(data)} crawled before stop`);
+          } else if (data.status === "failed") {
+            statusNode.textContent = data.error || "Crawl failed.";
+            clearInterval(pollTimer);
+            pollTimer = null;
+            setRunningState(false);
+            crawlProgressState.textContent = "Failed";
+            crawlProgressState.style.color = "var(--red)";
+            updateProgress(data, "Crawl failed");
+          } else {
+            statusNode.textContent = runningStatusMessage(data);
+            setRunningState(true);
+            updateProgress(
+              data,
+              getCrawledLinkCount(data) === 0 && crawlResults.length === 0
+                ? "Fetching the first page"
+                : ""
+            );
+          }
+        } catch (error) {
+          statusNode.textContent = "Request failed. Check the URL and try again.";
+          clearInterval(pollTimer);
+          pollTimer = null;
+          setRunningState(false);
+        }
+      }
+
+      async function startCrawl(overrideUrl = "") {
+        const sourceUrl = overrideUrl || urlInput.value;
+        const normalized = normalizeInputUrl(sourceUrl);
+        if (normalized.error) {
+          statusNode.textContent = normalized.error;
+          return;
+        }
+        const normalizedMaxPages = normalizeMaxPages(maxPagesInput.value);
+        if (normalizedMaxPages.error) {
+          statusNode.textContent = normalizedMaxPages.error;
+          return;
+        }
+
+        try {
+          const existingResponse = await fetch(`/api/crawl-by-url?url=${encodeURIComponent(normalized.value)}`, { cache: "no-store" });
+          if (existingResponse.ok) {
+            const existingData = await existingResponse.json();
+            if (existingData.status === "running") {
+              applyLoadedCrawl(existingData, "running");
+              statusNode.textContent = "This site is already being crawled on another device. Attached to the active crawl.";
+              return;
+            }
+            const shouldReplace = window.confirm("This site already has saved crawl data. Do you want to clear it and recrawl the whole site?");
+            if (!shouldReplace) {
+              const shouldLoadExisting = window.confirm("Do you want to display the last crawled data for this site?");
+              if (shouldLoadExisting) {
+                await loadCrawlForUrl(normalized.value);
+              } else {
+                statusNode.textContent = "Recrawl cancelled.";
+              }
+              return;
+            }
+
+            const deleteResponse = await fetch(`/api/crawl-by-url?url=${encodeURIComponent(normalized.value)}`, { method: "DELETE" });
+            const deleteData = await deleteResponse.json();
+            if (!deleteResponse.ok) {
+              statusNode.textContent = deleteData.error || "Failed to clear saved crawl data.";
+              return;
+            }
+          } else if (existingResponse.status !== 404) {
+            const existingErrorData = await existingResponse.json();
+            statusNode.textContent = existingErrorData.error || "Failed to check existing crawl data.";
+            return;
+          }
+        } catch (error) {
+          statusNode.textContent = "Failed to check existing crawl data.";
+          return;
+        }
+
+        urlInput.value = normalized.value;
+        maxPagesInput.value = normalizedMaxPages.value;
+        window.history.replaceState({}, "", `/?url=${encodeURIComponent(normalized.value)}`);
+        crawlButton.disabled = true;
+        stopButton.disabled = true;
+        clearDataButton.disabled = true;
+        statusNode.textContent = "Starting crawl...";
+        crawlProgressText.textContent = "Waiting for server response";
+        crawlProgressState.textContent = "Starting";
+        crawlProgressState.style.color = "var(--amber)";
+        activeCrawlId = "";
+        if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+        }
+
+        try {
+          const response = await fetch("/api/crawl", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              url: normalized.value,
+              ignore_restrictions: ignoreRestrictions.checked,
+              max_pages: normalizedMaxPages.value,
+            }),
+          });
+          const data = await response.json();
+
+          if (!response.ok) {
+            if (response.status === 409 && data.crawl_id) {
+              activeCrawlId = data.crawl_id;
+              await loadCrawlForUrl(normalized.value);
+              statusNode.textContent = "This site is already being crawled on another device. Attached to the active crawl.";
+              return;
+            }
+            statusNode.textContent = data.error || "Crawl failed.";
+            resultsTable.clear().draw();
+            setRunningState(false);
+            return;
+          }
+
+          activeCrawlId = data.crawl_id;
+          crawlProgressPages.textContent = "0 pages";
+          crawlProgressFill.style.width = "0%";
+          crawlResults = [];
+          selectedUrls.clear();
+          updateSelectionBar();
+          resultsTable.clear().draw();
+          renderInlinks([], "Check rows in the URLs table to load inlinks.");
+          inlinksTitle.textContent = "Check rows in the URLs table to load inlinks.";
+          setRunningState(true);
+          stopButton.disabled = false;
+          crawlProgressState.textContent = "Running";
+          crawlProgressState.style.color = "var(--blue)";
+          crawlProgressText.textContent = "Preparing crawl";
+          await pollCrawlStatus();
+          pollTimer = setInterval(pollCrawlStatus, 1000);
+        } catch (error) {
+          console.error("Failed to start crawl", error);
+          statusNode.textContent = "Request failed. Check the URL and try again.";
+          setRunningState(false);
+        }
+      }
+
+      async function stopCrawl() {
+        if (!activeCrawlId) {
+          return;
+        }
+        try {
+          const response = await fetch(`/api/crawl/${encodeURIComponent(activeCrawlId)}/stop`, { method: "POST" });
+          const data = await response.json();
+          if (!response.ok) {
+            statusNode.textContent = data.error || "Failed to stop crawl.";
+            return;
+          }
+          statusNode.textContent = "Stopping crawl...";
+          crawlProgressState.textContent = "Stopping";
+          crawlProgressState.style.color = "var(--amber)";
+        } catch (error) {
+          statusNode.textContent = "Failed to stop crawl.";
+        }
+      }
+
+      async function clearCurrentSiteData() {
+        const normalized = normalizeInputUrl(urlInput.value);
+        if (normalized.error) {
+          statusNode.textContent = normalized.error;
+          return;
+        }
+        try {
+          const response = await fetch(`/api/crawl-by-url?url=${encodeURIComponent(normalized.value)}`, { method: "DELETE" });
+          const data = await response.json();
+          if (!response.ok) {
+            statusNode.textContent = data.error || "Failed to clear saved crawl data.";
+            return;
+          }
+          if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+          }
+          activeCrawlId = "";
+          crawlResults = [];
+          selectedUrls.clear();
+          renderResults();
+          renderInlinks([], "Check rows in the URLs table to load inlinks.");
+          inlinksTitle.textContent = "Check rows in the URLs table to load inlinks.";
+          statusNode.textContent = "Saved crawl data cleared for this URL.";
+          crawlProgressPages.textContent = "0 pages";
+          crawlProgressFill.style.width = "0%";
+          crawlProgressText.textContent = "Waiting to start";
+          crawlProgressState.textContent = "Idle";
+          crawlProgressState.style.color = "var(--green)";
+          setRunningState(false);
+        } catch (error) {
+          statusNode.textContent = "Failed to clear saved crawl data.";
+        }
+      }
+
+      crawlButton.addEventListener("click", () => startCrawl());
+      stopButton.addEventListener("click", stopCrawl);
+      clearDataButton.addEventListener("click", clearCurrentSiteData);
+      clearSelectionButton.addEventListener("click", () => {
+        selectedUrls.clear();
+        renderResults();
+        loadSelectedInlinks();
+      });
+      refreshButton.addEventListener("click", async () => {
+        const currentUrl = urlInput.value.trim() || initialUrl;
+        if (currentUrl) {
+          await loadCrawlForUrl(currentUrl);
+          return;
+        }
+        await loadLatestCrawl();
+      });
+      urlInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          startCrawl();
+        }
+      });
+      tableSearchInput.addEventListener("input", (event) => {
+        resultsTable.search(event.target.value).draw();
+      });
+      resultsPageLength.addEventListener("change", (event) => {
+        resultsTable.page.len(Number(event.target.value)).draw(false);
+      });
+      inlinksPageLength.addEventListener("change", (event) => {
+        inlinksTable.page.len(Number(event.target.value)).draw(false);
+      });
+
+      initializeTables();
+      setRunningState(false);
+      renderResults();
+      updateSelectionBar();
+      renderInlinks([], "Check rows in the URLs table to load inlinks.");
+      inlinksTitle.textContent = "Check rows in the URLs table to load inlinks.";
+      if (initialUrl) {
+        urlInput.value = initialUrl;
+        window.setTimeout(() => {
+          loadCrawlForUrl(initialUrl);
+        }, 0);
+      }
+    </script>
+  </body>
+</html>
